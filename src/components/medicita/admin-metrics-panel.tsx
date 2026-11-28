@@ -225,6 +225,8 @@ export function AdminMetricsPanel() {
     queryFn: () => fetchAdminMetrics(from, to),
     enabled: rangeIsValid,
     staleTime: 60_000,
+    // Sin reintentos: un error de permisos o de migración debe verse al instante.
+    retry: false,
   });
 
   const metrics = metricsQuery.data;

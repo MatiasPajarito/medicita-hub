@@ -6,6 +6,8 @@
 -- conteos agregados por médico / día / estado. No incluye pacientes ni notas clínicas.
 --
 -- Es aditiva: no modifica tablas, políticas ni funciones existentes.
+-- Verifica el rol directamente en public.user_roles (no depende de has_role, cuyo
+-- esquema varía entre entornos).
 
 CREATE OR REPLACE FUNCTION public.admin_appointment_metrics(_from date, _to date)
 RETURNS TABLE (
@@ -22,7 +24,10 @@ SET search_path = public
 AS $$
 #variable_conflict use_column
 BEGIN
-  IF auth.uid() IS NULL OR NOT private.has_role(auth.uid(), 'admin') THEN
+  IF auth.uid() IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.user_roles ur
+    WHERE ur.user_id = auth.uid() AND ur.role = 'admin'
+  ) THEN
     RAISE EXCEPTION 'Solo los administradores pueden consultar las métricas'
       USING ERRCODE = '42501';
   END IF;
