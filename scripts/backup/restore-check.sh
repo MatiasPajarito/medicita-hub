@@ -43,17 +43,41 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'supabase_admin') THEN CREATE ROLE supabase_admin NOLOGIN SUPERUSER; END IF;
 END $$;
--- Base desechable: se parte de cero (el dump incluye CREATE SCHEMA public/private)
+-- Base desechable: se recrean los esquemas base de Supabase y se fija search_path
 DROP SCHEMA IF EXISTS public CASCADE;
 DROP SCHEMA IF EXISTS private CASCADE;
-CREATE EXTENSION IF NOT EXISTS btree_gist; -- restricción anti-solape de citas (EXCLUDE USING gist)
+CREATE SCHEMA IF NOT EXISTS public;
+CREATE SCHEMA IF NOT EXISTS private;
 CREATE SCHEMA IF NOT EXISTS auth;
+CREATE SCHEMA IF NOT EXISTS storage;
+CREATE SCHEMA IF NOT EXISTS extensions;
+GRANT ALL ON SCHEMA public TO public;
+GRANT USAGE ON SCHEMA public, private, auth, storage, extensions TO anon, authenticated, service_role;
+SET search_path TO public, extensions, auth;
+DO $$ BEGIN
+  EXECUTE format('ALTER DATABASE %I SET search_path TO public, extensions, auth', current_database());
+END $$;
+ALTER ROLE CURRENT_USER SET search_path TO public, extensions, auth;
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public; -- restricción anti-solape de citas (EXCLUDE USING gist)
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
+CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT 'authenticated'::text $$;
+CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{}'::jsonb $$;
 SQL
 
 echo "[restore-check] Restaurando public.dump…"
-"$PG_RESTORE" --dbname="$RESTORE_DB_URL" --no-owner --exit-on-error "$WORK/public.dump"
+"$PG_RESTORE" --no-owner -f "$WORK/public.sql.raw" "$WORK/public.dump"
+{
+  echo "SET search_path TO public, extensions, auth;"
+  sed -E \
+    -e "s/set_config\('search_path', '', false\)/set_config('search_path', 'public, extensions, auth', false)/g" \
+    -e 's/^CREATE SCHEMA (public|private);$/CREATE SCHEMA IF NOT EXISTS \1;/g' \
+    "$WORK/public.sql.raw"
+} > "$WORK/public.sql"
+"$PSQL" "$RESTORE_DB_URL" -v ON_ERROR_STOP=1 -q -f "$WORK/public.sql"
 
 if [ -f "$WORK/auth.dump" ]; then
   "$PG_RESTORE" --list "$WORK/auth.dump" > /dev/null
