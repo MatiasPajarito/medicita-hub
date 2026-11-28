@@ -1,0 +1,86 @@
+name: Backup diario Supabase
+
+# Req. #13 — Backups automáticos diarios con retención de 30 días.
+#
+# Secrets necesarios (Settings > Secrets and variables > Actions):
+#   SUPABASE_DB_URL     Cadena Postgres del "Session pooler" de Supabase (IPv4). Ej:
+#                       postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres
+#   BACKUP_PASSPHRASE   Frase larga (>= 20 caracteres) con la que se cifra el respaldo. GUÁRDALA aparte
+#                       (gestor de contraseñas): sin ella el respaldo no se puede descifrar.
+# Opcional:
+#   BACKUP_HEARTBEAT_URL  URL de heartbeat (BetterStack/UptimeRobot) que se avisa tras cada respaldo
+#                         exitoso: si un día no llega, el monitor alerta que el backup NO corrió.
+#   vars.PG_MAJOR         Versión mayor del cliente pg_dump (por defecto 17; debe ser >= a la del servidor).
+#
+# El repositorio DEBE ser privado: los artefactos contienen datos clínicos (cifrados, pero aun así).
+
+on:
+  schedule:
+    - cron: "0 7 * * *" # 07:00 UTC = 03:00/04:00 en Chile (fuera del horario de servicio 06–22 h)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-supabase
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Respaldar y verificar restauración
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PG_MAJOR: ${{ vars.PG_MAJOR || '17' }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      BACKUP_DIR: ${{ github.workspace }}/backups
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validar secrets
+        run: |
+          missing=0
+          for v in SUPABASE_DB_URL BACKUP_PASSPHRASE; do
+            if [ -z "${!v}" ]; then echo "::error::Falta el secret $v"; missing=1; fi
+          done
+          [ "$missing" -eq 0 ]
+
+      - name: Instalar cliente PostgreSQL ${{ env.PG_MAJOR }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq "postgresql-client-${PG_MAJOR}"
+          echo "/usr/lib/postgresql/${PG_MAJOR}/bin" >> "$GITHUB_PATH"
+
+      - name: Respaldar (cifrado)
+        id: backup
+        run: ./scripts/backup/backup-supabase.sh
+
+      - name: Prueba de restauración en Postgres desechable
+        run: |
+          docker run -d --name pg-restore -e POSTGRES_PASSWORD=restore -e POSTGRES_DB=scratch \
+            -p 54329:5432 "postgres:${PG_MAJOR}"
+          for i in $(seq 1 30); do
+            pg_isready -h 127.0.0.1 -p 54329 -U postgres && break; sleep 2
+          done
+          RESTORE_DB_URL="postgresql://postgres:restore@127.0.0.1:54329/scratch" \
+            ./scripts/backup/restore-check.sh "${{ steps.backup.outputs.backup_dir }}"
+
+      - name: Subir respaldo (retención 30 días)
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabase-backup-${{ github.run_id }}
+          path: ${{ steps.backup.outputs.backup_dir }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Heartbeat de monitoreo (opcional)
+        if: ${{ success() }}
+        env:
+          HEARTBEAT_URL: ${{ secrets.BACKUP_HEARTBEAT_URL }}
+        run: |
+          if [ -n "$HEARTBEAT_URL" ]; then curl -fsS -m 15 --retry 3 "$HEARTBEAT_URL" > /dev/null && echo "heartbeat enviado"; fi
