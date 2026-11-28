@@ -1,6 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  BarChart3,
   CalendarClock,
   CalendarDays,
   ClipboardCheck,
@@ -23,7 +24,7 @@ import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
-  to: "/" | "/medicos" | "/mi-agenda" | "/doctor/citas" | "/doctor/disponibilidad" | "/admin/doctores" | "/recepcion";
+  to: "/" | "/medicos" | "/mi-agenda" | "/doctor/citas" | "/doctor/disponibilidad" | "/admin/doctores" | "/admin/metricas" | "/recepcion";
   label: string;
   mobileLabel: string;
   icon: LucideIcon;
@@ -56,6 +57,12 @@ const adminNavItems: NavItem[] = [
     label: "Gestión Médica",
     mobileLabel: "Gestión Médica",
     icon: ShieldCheck,
+  },
+  {
+    to: "/admin/metricas",
+    label: "Ocupación y asistencia",
+    mobileLabel: "Métricas",
+    icon: BarChart3,
   },
 ];
 

@@ -21,6 +21,7 @@ import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedMiAgendaRouteImport } from './routes/_authenticated/mi-agenda'
 import { Route as AuthenticatedPerfilRouteImport } from './routes/_authenticated/perfil'
 import { Route as AdminDoctoresRouteImport } from './routes/admin/doctores'
+import { Route as AdminMetricasRouteImport } from './routes/admin/metricas'
 import { Route as AuthenticatedDoctorCitasRouteImport } from './routes/_authenticated/doctor/citas'
 import { Route as AuthenticatedDoctorDisponibilidadRouteImport } from './routes/_authenticated/doctor/disponibilidad'
 import { Route as AuthenticatedVideoconsultaAppointmentIdRouteImport } from './routes/_authenticated/videoconsulta.$appointmentId'
@@ -84,6 +85,11 @@ const AdminDoctoresRoute = AdminDoctoresRouteImport.update({
   path: '/admin/doctores',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminMetricasRoute = AdminMetricasRouteImport.update({
+  id: '/admin/metricas',
+  path: '/admin/metricas',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedDoctorCitasRoute =
   AuthenticatedDoctorCitasRouteImport.update({
     id: '/doctor/citas',
@@ -115,6 +121,7 @@ export interface FileRoutesByFullPath {
   '/mi-agenda': typeof AuthenticatedMiAgendaRoute
   '/perfil': typeof AuthenticatedPerfilRoute
   '/admin/doctores': typeof AdminDoctoresRoute
+  '/admin/metricas': typeof AdminMetricasRoute
   '/doctor/citas': typeof AuthenticatedDoctorCitasRoute
   '/doctor/disponibilidad': typeof AuthenticatedDoctorDisponibilidadRoute
   '/videoconsulta/$appointmentId': typeof AuthenticatedVideoconsultaAppointmentIdRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/mi-agenda': typeof AuthenticatedMiAgendaRoute
   '/perfil': typeof AuthenticatedPerfilRoute
   '/admin/doctores': typeof AdminDoctoresRoute
+  '/admin/metricas': typeof AdminMetricasRoute
   '/doctor/citas': typeof AuthenticatedDoctorCitasRoute
   '/doctor/disponibilidad': typeof AuthenticatedDoctorDisponibilidadRoute
   '/videoconsulta/$appointmentId': typeof AuthenticatedVideoconsultaAppointmentIdRoute
@@ -149,6 +157,7 @@ export interface FileRoutesById {
   '/_authenticated/mi-agenda': typeof AuthenticatedMiAgendaRoute
   '/_authenticated/perfil': typeof AuthenticatedPerfilRoute
   '/admin/doctores': typeof AdminDoctoresRoute
+  '/admin/metricas': typeof AdminMetricasRoute
   '/_authenticated/doctor/citas': typeof AuthenticatedDoctorCitasRoute
   '/_authenticated/doctor/disponibilidad': typeof AuthenticatedDoctorDisponibilidadRoute
   '/_authenticated/videoconsulta/$appointmentId': typeof AuthenticatedVideoconsultaAppointmentIdRoute
@@ -167,6 +176,7 @@ export interface FileRouteTypes {
     | '/mi-agenda'
     | '/perfil'
     | '/admin/doctores'
+    | '/admin/metricas'
     | '/doctor/citas'
     | '/doctor/disponibilidad'
     | '/videoconsulta/$appointmentId'
@@ -183,6 +193,7 @@ export interface FileRouteTypes {
     | '/mi-agenda'
     | '/perfil'
     | '/admin/doctores'
+    | '/admin/metricas'
     | '/doctor/citas'
     | '/doctor/disponibilidad'
     | '/videoconsulta/$appointmentId'
@@ -200,6 +211,7 @@ export interface FileRouteTypes {
     | '/_authenticated/mi-agenda'
     | '/_authenticated/perfil'
     | '/admin/doctores'
+    | '/admin/metricas'
     | '/_authenticated/doctor/citas'
     | '/_authenticated/doctor/disponibilidad'
     | '/_authenticated/videoconsulta/$appointmentId'
@@ -215,6 +227,7 @@ export interface RootRouteChildren {
   PrivacidadRoute: typeof PrivacidadRoute
   RecepcionRoute: typeof RecepcionRoute
   AdminDoctoresRoute: typeof AdminDoctoresRoute
+  AdminMetricasRoute: typeof AdminMetricasRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -303,6 +316,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminDoctoresRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/metricas': {
+      id: '/admin/metricas'
+      path: '/admin/metricas'
+      fullPath: '/admin/metricas'
+      preLoaderRoute: typeof AdminMetricasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/doctor/citas': {
       id: '/_authenticated/doctor/citas'
       path: '/doctor/citas'
@@ -360,6 +380,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacidadRoute: PrivacidadRoute,
   RecepcionRoute: RecepcionRoute,
   AdminDoctoresRoute: AdminDoctoresRoute,
+  AdminMetricasRoute: AdminMetricasRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
