@@ -218,7 +218,7 @@ export async function fetchUserRoleData(): Promise<ResolvedUserRoleData> {
 
 export function useUserRole(): UseUserRoleResult {
   const queryClient = useQueryClient();
-  const [hasHydrated, setHasHydrated] = useState(() => typeof window !== "undefined");
+  const [hasHydrated, setHasHydrated] = useState(false);
   const [isResolvingAuthEvent, setIsResolvingAuthEvent] = useState(false);
 
   useEffect(() => {

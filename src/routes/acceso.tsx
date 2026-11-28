@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { CalendarDays, HeartPulse, IdCard, LockKeyhole, Mail, ShieldCheck, UserRound } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -55,9 +55,14 @@ type SignUpInput = z.infer<typeof signUpSchema>;
 
 function AccessPage() {
   const [submitting, setSubmitting] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const navigate = useNavigate();
   const { redirect, mode } = Route.useSearch();
   const isRegistering = mode === "registro";
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   const form = useForm<SignUpInput>({
     resolver: zodResolver(signUpSchema),
@@ -284,28 +289,51 @@ function AccessPage() {
                     </FormItem>
                   )}
                 />
-                <Button className="h-11" type="submit" disabled={submitting}>
+                <Button className="h-11" type="submit" disabled={!hydrated || submitting}>
                   {submitting ? "Creando cuenta…" : "Crear cuenta"}
                 </Button>
               </form>
             </Form>
           ) : (
-            <form className="mt-7 grid gap-5" onSubmit={signIn}>
+            <form
+              className="mt-7 grid gap-5"
+              data-hydrated={hydrated ? "true" : "false"}
+              onSubmit={signIn}
+            >
               <div className="grid gap-2">
                 <Label htmlFor="email">Correo electrónico</Label>
                 <div className="relative">
                   <Mail className="absolute left-3 top-3 size-4 text-muted-foreground" />
-                  <Input id="email" name="email" type="email" required maxLength={255} className="h-11 pl-10" placeholder="nombre@correo.cl" />
+                  <Input
+                    id="email"
+                    name="email"
+                    type="email"
+                    required
+                    disabled={!hydrated || submitting}
+                    maxLength={255}
+                    className="h-11 pl-10"
+                    placeholder="nombre@correo.cl"
+                  />
                 </div>
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="password">Contraseña</Label>
                 <div className="relative">
                   <LockKeyhole className="absolute left-3 top-3 size-4 text-muted-foreground" />
-                  <Input id="password" name="password" type="password" required minLength={6} maxLength={72} className="h-11 pl-10" placeholder="Mínimo 6 caracteres" />
+                  <Input
+                    id="password"
+                    name="password"
+                    type="password"
+                    required
+                    disabled={!hydrated || submitting}
+                    minLength={6}
+                    maxLength={72}
+                    className="h-11 pl-10"
+                    placeholder="Mínimo 6 caracteres"
+                  />
                 </div>
               </div>
-              <Button className="h-11" type="submit" disabled={submitting}>
+              <Button className="h-11" type="submit" disabled={!hydrated || submitting}>
                 {submitting ? "Procesando…" : "Iniciar sesión"}
               </Button>
             </form>

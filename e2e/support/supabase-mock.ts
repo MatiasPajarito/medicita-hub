@@ -74,6 +74,7 @@ function seedState(): MockState {
         bio: "Cardióloga con 10 años de experiencia.",
         license_number: "SIS-12345",
         price: TEST_DOCTOR.price,
+        consultation_fee: TEST_DOCTOR.price,
         photo_url: null,
         is_active: true,
       },
@@ -389,6 +390,7 @@ export async function installSupabaseMock(context: BrowserContext): Promise<Supa
           code: 400,
           error_code: "invalid_credentials",
           msg: "Invalid login credentials",
+          message: "Invalid login credentials",
         });
       }
       return json(route, 200, sessionObject()); // refresh_token

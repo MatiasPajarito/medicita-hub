@@ -19,9 +19,11 @@ export { expect };
 /** Inicia sesión como paciente de prueba usando la pantalla real de acceso. */
 export async function loginAsPatient(page: Page): Promise<void> {
   await page.goto("/acceso");
+  const submitButton = page.getByRole("button", { name: "Iniciar sesión" });
+  await expect(submitButton).toBeEnabled({ timeout: 30_000 });
   await page.getByLabel("Correo electrónico").fill(TEST_USER.email);
   await page.getByLabel("Contraseña").fill(TEST_USER.password);
-  await page.getByRole("button", { name: "Iniciar sesión" }).click();
+  await submitButton.click();
   await expect(page).not.toHaveURL(/\/acceso/);
 }
 

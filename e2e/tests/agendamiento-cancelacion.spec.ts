@@ -58,7 +58,7 @@ test.describe("Agendamiento y cancelación de citas", () => {
     // 4. Cancelación con confirmación
     await card.getByRole("button", { name: "Cancelar Cita" }).click();
     const confirm = page.getByRole("alertdialog");
-    await expect(confirm.getByText("Cancelar cita")).toBeVisible();
+    await expect(confirm.getByRole("heading", { name: "Cancelar cita" })).toBeVisible();
     await confirm.getByRole("button", { name: "Sí, cancelar cita" }).click();
     await expect(page.getByText("Cita cancelada correctamente")).toBeVisible();
 
@@ -152,15 +152,17 @@ test.describe("Agendamiento y cancelación de citas", () => {
 
   test("Mi agenda exige sesión: un visitante es redirigido al acceso", async ({ page }) => {
     await page.goto("/mi-agenda");
-    await expect(page).toHaveURL(/\/acceso/);
+    await expect(page).toHaveURL(/\/acceso/, { timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Iniciar sesión" })).toBeVisible();
   });
 
   test("credenciales inválidas muestran un error y no inician sesión", async ({ page }) => {
     await page.goto("/acceso");
+    const submitButton = page.getByRole("button", { name: "Iniciar sesión" });
+    await expect(submitButton).toBeEnabled({ timeout: 30_000 });
     await page.getByLabel("Correo electrónico").fill("nadie@medicita.test");
     await page.getByLabel("Contraseña").fill("incorrecta1");
-    await page.getByRole("button", { name: "Iniciar sesión" }).click();
+    await submitButton.click();
     await expect(page.getByText("Invalid login credentials")).toBeVisible();
     await expect(page).toHaveURL(/\/acceso/);
   });
