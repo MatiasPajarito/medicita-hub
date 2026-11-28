@@ -51,6 +51,12 @@ DROP SCHEMA IF EXISTS private CASCADE;
 CREATE SCHEMA IF NOT EXISTS public;
 CREATE SCHEMA IF NOT EXISTS private;
 CREATE SCHEMA IF NOT EXISTS auth;
+CREATE TABLE IF NOT EXISTS auth.users (
+  id uuid PRIMARY KEY,
+  email text,
+  raw_user_meta_data jsonb DEFAULT '{}'::jsonb,
+  created_at timestamptz DEFAULT now()
+);
 CREATE SCHEMA IF NOT EXISTS storage;
 CREATE SCHEMA IF NOT EXISTS extensions;
 GRANT ALL ON SCHEMA public TO public;
@@ -71,10 +77,12 @@ SQL
 echo "[restore-check] Restaurando public.dump…"
 "$PG_RESTORE" --no-owner -f "$WORK/public.sql.raw" "$WORK/public.dump"
 {
+  echo "SET session_replication_role = replica;"
   echo "SET search_path TO public, extensions, auth;"
   sed -E \
     -e "s/set_config\('search_path', '', false\)/set_config('search_path', 'public, extensions, auth', false)/g" \
     -e 's/^CREATE SCHEMA (public|private);$/CREATE SCHEMA IF NOT EXISTS \1;/g' \
+    -e '/NOT VALID/! s/(FOREIGN KEY \([^)]+\) REFERENCES auth\.users\([^)]+\)[^;]*);$/\1 NOT VALID;/g' \
     "$WORK/public.sql.raw"
 } > "$WORK/public.sql"
 "$PSQL" "$RESTORE_DB_URL" -v ON_ERROR_STOP=1 -q -f "$WORK/public.sql"
