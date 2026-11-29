@@ -14,6 +14,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { MobileBottomNav, Navbar } from "@/components/medicita/Navbar";
+import { FooterManualLinks } from "@/components/medicita/footer-manual-links";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -149,12 +150,15 @@ function RootComponent() {
             <p>
               MediCita · Plataforma de gestión clínica y telemedicina · Resguardo conforme a Ley N° 19.628, N° 20.584 y N° 21.668.
             </p>
-            <Link
-              to="/privacidad"
-              className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm"
-            >
-              Privacidad y Protección de Datos de Salud
-            </Link>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <FooterManualLinks />
+              <Link
+                to="/privacidad"
+                className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm"
+              >
+                Privacidad y Protección de Datos de Salud
+              </Link>
+            </div>
           </div>
         </footer>
 
