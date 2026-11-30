@@ -22,8 +22,14 @@ export type AppointmentLike = {
 };
 
 export const activeStatuses = ["confirmed", "pending", "scheduled", "confirmada"];
-export const cancelledStatuses = ["cancelled", "cancelada"];
+export const cancelledStatuses = ["cancelled", "canceled", "cancelada"];
+export const completedStatuses = ["completed", "completada"];
 export const noShowStatuses = ["no_show", "no_asistio"];
+export const closedReceptionStatuses = [
+  ...cancelledStatuses,
+  ...completedStatuses,
+  ...noShowStatuses,
+];
 
 export type AppointmentActorRole =
   | "patient"
@@ -92,18 +98,30 @@ export function canModifyWithMinimumNotice(
 
 export function normalizeAppointmentStatus(
   status: string,
-): "confirmed" | "scheduled" | "completed" | "cancelled" {
-  if (status === "cancelled" || status === "cancelada") return "cancelled";
-  if (status === "completed" || status === "completada") return "completed";
-  if (status === "scheduled") return "scheduled";
+): "confirmed" | "scheduled" | "completed" | "cancelled" | "no_show" {
+  const normalized = status.trim().toLowerCase();
+  if (cancelledStatuses.includes(normalized)) return "cancelled";
+  if (completedStatuses.includes(normalized)) return "completed";
+  if (noShowStatuses.includes(normalized)) return "no_show";
+  if (normalized === "scheduled") return "scheduled";
   return "confirmed";
 }
 
 export function normalizeDoctorAppointmentStatus(
   status: string,
 ): "confirmed" | "scheduled" | "completed" | "cancelled" | "no_show" {
-  if (noShowStatuses.includes(status)) return "no_show";
   return normalizeAppointmentStatus(status);
+}
+
+export function isEligibleForReceptionCheckIn(appointment: {
+  status: string;
+  rawStatus?: string | undefined;
+}): boolean {
+  const s = appointment.status.trim().toLowerCase();
+  const r = (appointment.rawStatus ?? "").trim().toLowerCase();
+  if (closedReceptionStatuses.includes(s)) return false;
+  if (r && closedReceptionStatuses.includes(r)) return false;
+  return true;
 }
 
 export function sortDoctorAppointmentsByTab<
@@ -139,11 +157,15 @@ export function groupAppointments<T extends AppointmentLike>(
 }
 
 export function appointmentStatus(appointment: AppointmentLike, now = clinicNow()) {
-  if (cancelledStatuses.includes(appointment.status)) {
+  const normalized = appointment.status.trim().toLowerCase();
+  if (cancelledStatuses.includes(normalized)) {
     return { label: "Cancelada", tone: "cancelled" } as const;
   }
+  if (noShowStatuses.includes(normalized)) {
+    return { label: "Inasistencia", tone: "no_show" } as const;
+  }
   if (
-    ["completed", "completada"].includes(appointment.status) ||
+    completedStatuses.includes(normalized) ||
     !isUpcoming(appointment, now)
   ) {
     return { label: "Completada", tone: "completed" } as const;

@@ -55,7 +55,7 @@ export interface AppointmentView {
   start_time: string;
   end_time: string;
   modality: string;
-  status: "confirmed" | "scheduled" | "completed" | "cancelled";
+  status: "confirmed" | "scheduled" | "completed" | "cancelled" | "no_show";
   doctor?: {
     full_name: string;
     specialty: string;
@@ -469,7 +469,9 @@ function AppointmentCard({
               ? "border-success/30 bg-success-soft text-success"
               : status.tone === "cancelled"
                 ? "border-destructive/30 bg-destructive/10 text-destructive"
-                : "border-border bg-muted text-muted-foreground"
+                : status.tone === "no_show"
+                  ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  : "border-border bg-muted text-muted-foreground"
           }
         >
           {status.label}

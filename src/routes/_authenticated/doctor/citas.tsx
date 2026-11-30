@@ -280,10 +280,12 @@ function DoctorAppointmentsPage() {
         toast.success("Cita cancelada por fuerza mayor");
       }
       void queryClient.invalidateQueries({ queryKey: ["doctor-patient-appointments"] });
+      void queryClient.invalidateQueries({ queryKey: ["reception-appointments"] });
       void queryClient.invalidateQueries({ queryKey: ["doctor-dashboard-metrics"] });
       void queryClient.invalidateQueries({ queryKey: ["admin-appointment-metrics"] });
       void queryClient.invalidateQueries({ queryKey: ["appointments"] });
       void queryClient.invalidateQueries({ queryKey: ["booking-availability"] });
+      void queryClient.invalidateQueries({ queryKey: ["booking-day-busy"] });
     },
     onError: (err, _variables, context) => {
       if (context?.targetId) {

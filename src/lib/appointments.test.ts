@@ -4,8 +4,10 @@ import {
   canModifyWithMinimumNotice,
   groupAppointments,
   isAppointmentOverdue,
+  isEligibleForReceptionCheckIn,
   isUpcoming,
   MIN_NOTICE_MESSAGE,
+  normalizeAppointmentStatus,
   normalizeDoctorAppointmentStatus,
   sortDoctorAppointmentsByTab,
   type Appointment,
@@ -179,5 +181,38 @@ describe("patient agenda rules", () => {
     ]);
     expect(normalizeDoctorAppointmentStatus("no_show")).toBe("no_show");
     expect(normalizeDoctorAppointmentStatus("no_asistio")).toBe("no_show");
+  });
+
+  test("no_show and closed appointments are excluded from reception check-in and shown as Inasistencia in Mi agenda", () => {
+    expect(isEligibleForReceptionCheckIn({ status: "confirmed" })).toBe(true);
+    expect(isEligibleForReceptionCheckIn({ status: "scheduled" })).toBe(true);
+    expect(isEligibleForReceptionCheckIn({ status: "pending" })).toBe(true);
+    expect(isEligibleForReceptionCheckIn({ status: "confirmada" })).toBe(true);
+
+    for (const closed of [
+      "no_show",
+      "no_asistio",
+      "cancelled",
+      "canceled",
+      "cancelada",
+      "completed",
+      "completada",
+    ]) {
+      expect(isEligibleForReceptionCheckIn({ status: closed })).toBe(false);
+      expect(isEligibleForReceptionCheckIn({ status: "confirmed", rawStatus: closed })).toBe(false);
+    }
+
+    expect(normalizeAppointmentStatus("no_show")).toBe("no_show");
+    expect(normalizeAppointmentStatus("no_asistio")).toBe("no_show");
+    expect(
+      appointmentStatus({ ...appointment, status: "no_show" }, now),
+    ).toEqual({ label: "Inasistencia", tone: "no_show" });
+    expect(
+      appointmentStatus({ ...appointment, status: "no_asistio" }, now),
+    ).toEqual({ label: "Inasistencia", tone: "no_show" });
+
+    const grouped = groupAppointments([{ ...appointment, status: "no_show" }], now);
+    expect(grouped.upcoming).toHaveLength(0);
+    expect(grouped.history).toHaveLength(1);
   });
 });

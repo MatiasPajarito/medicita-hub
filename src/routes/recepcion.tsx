@@ -27,7 +27,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { normalizeAppointmentStatus } from "@/lib/appointments";
+import {
+  isEligibleForReceptionCheckIn,
+  normalizeAppointmentStatus,
+} from "@/lib/appointments";
 import { normalizeRut } from "@/lib/clinical-schemas";
 import { requireRole } from "@/lib/route-guards";
 import { supabase } from "@/lib/supabase";
@@ -40,7 +43,7 @@ export interface ReceptionAppointmentItem {
   start_time: string;
   end_time: string;
   modality: string;
-  status: "confirmed" | "scheduled" | "completed" | "cancelled";
+  status: "confirmed" | "scheduled" | "completed" | "cancelled" | "no_show";
   rawStatus: string;
   checked_in_at: string | null;
   orderCode: string;
@@ -119,6 +122,28 @@ function isAppointmentCanceled(item: { status: string; rawStatus?: string }): bo
     r === "cancelled" ||
     r === "canceled" ||
     r === "cancelada"
+  );
+}
+
+function isAppointmentNoShow(item: { status: string; rawStatus?: string }): boolean {
+  const s = item.status.toLowerCase();
+  const r = (item.rawStatus ?? "").toLowerCase();
+  return (
+    s === "no_show" ||
+    s === "no_asistio" ||
+    r === "no_show" ||
+    r === "no_asistio"
+  );
+}
+
+function isAppointmentCompleted(item: { status: string; rawStatus?: string }): boolean {
+  const s = item.status.toLowerCase();
+  const r = (item.rawStatus ?? "").toLowerCase();
+  return (
+    s === "completed" ||
+    s === "completada" ||
+    r === "completed" ||
+    r === "completada"
   );
 }
 
@@ -275,18 +300,26 @@ function ReceptionPage() {
         };
       });
 
+      const eligibleForReception = mapped.filter((item) =>
+        isEligibleForReceptionCheckIn(item),
+      );
+
       if (!submittedQuery.trim()) {
-        return mapped;
+        return eligibleForReception;
       }
 
-      return mapped.filter((item) => matchesReceptionQuery(item, submittedQuery));
+      return eligibleForReception.filter((item) =>
+        matchesReceptionQuery(item, submittedQuery),
+      );
     },
   });
 
   const checkInMutation = useMutation({
     mutationFn: async (appointment: ReceptionAppointmentItem) => {
-      if (isAppointmentCanceled(appointment)) {
-        throw new Error("No se puede confirmar asistencia de una cita cancelada.");
+      if (!isEligibleForReceptionCheckIn(appointment)) {
+        throw new Error(
+          "No se puede confirmar asistencia de una cita cancelada, completada o marcada como inasistencia.",
+        );
       }
       const nowIso = new Date().toISOString();
       const { data, error } = await supabase
@@ -475,7 +508,10 @@ function ReceptionPage() {
             <div className="grid gap-4 md:grid-cols-2">
               {displayedAppointments.map((appt) => {
                 const isCancelled = isAppointmentCanceled(appt);
-                const isCheckedIn = Boolean(appt.checked_in_at) && !isCancelled;
+                const isNoShow = isAppointmentNoShow(appt);
+                const isCompleted = isAppointmentCompleted(appt);
+                const isClosed = isCancelled || isNoShow || isCompleted;
+                const isCheckedIn = Boolean(appt.checked_in_at) && !isClosed;
                 const isCheckingInThis =
                   checkInMutation.isPending && checkInMutation.variables?.id === appt.id;
                 const isToday = appt.appointment_date === todayStr;
@@ -497,7 +533,7 @@ function ReceptionPage() {
                               <Hash className="size-3.5 text-primary" />
                               {appt.orderCode}
                             </Badge>
-                            {isToday && !isCancelled && (
+                            {isToday && !isClosed && (
                               <Badge className="bg-primary/15 text-primary hover:bg-primary/20 border-primary/30 text-[11px]">
                                 Hoy
                               </Badge>
@@ -511,6 +547,20 @@ function ReceptionPage() {
                                 className="border-destructive/30 bg-destructive/10 font-semibold text-destructive"
                               >
                                 Cita Cancelada
+                              </Badge>
+                            ) : isNoShow ? (
+                              <Badge
+                                variant="outline"
+                                className="border-amber-500/40 bg-amber-500/15 font-semibold text-amber-700 dark:text-amber-300"
+                              >
+                                Inasistencia (No-show)
+                              </Badge>
+                            ) : isCompleted ? (
+                              <Badge
+                                variant="outline"
+                                className="border-success/40 bg-success-soft font-semibold text-success"
+                              >
+                                Atención Completada
                               </Badge>
                             ) : isCheckedIn ? (
                               <>
@@ -590,7 +640,7 @@ function ReceptionPage() {
 
                       {/* Acción de Check-In en Sala */}
                       <div className="border-t border-border pt-4">
-                        {isCancelled ? (
+                        {isClosed ? (
                           <Button
                             type="button"
                             variant="secondary"
@@ -598,7 +648,11 @@ function ReceptionPage() {
                             className="w-full cursor-not-allowed gap-2 bg-muted text-muted-foreground opacity-60"
                           >
                             <Ban className="size-4" />
-                            Cita Cancelada
+                            {isNoShow
+                              ? "Inasistencia Registrada"
+                              : isCompleted
+                                ? "Atención Completada"
+                                : "Cita Cancelada"}
                           </Button>
                         ) : isCheckedIn ? (
                           <Button
