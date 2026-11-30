@@ -3,8 +3,11 @@ import {
   appointmentStatus,
   canModifyWithMinimumNotice,
   groupAppointments,
+  isAppointmentOverdue,
   isUpcoming,
   MIN_NOTICE_MESSAGE,
+  normalizeDoctorAppointmentStatus,
+  sortDoctorAppointmentsByTab,
   type Appointment,
 } from "./appointments";
 
@@ -89,5 +92,92 @@ describe("patient agenda rules", () => {
     expect(MIN_NOTICE_MESSAGE).toBe(
       "No es posible cancelar o reagendar con menos de 2 horas de anticipación",
     );
+  });
+
+  test("2-hour minimum notice policy is bypassed for doctor, reception, and admin even on past appointments", () => {
+    const referenceNow = new Date("2026-11-10T10:00:00");
+    const pastAppointment = {
+      appointment_date: "2026-11-08",
+      start_time: "09:00:00",
+      status: "confirmed",
+    };
+    const withinTwoHours = {
+      appointment_date: "2026-11-10",
+      start_time: "10:30:00",
+      status: "confirmed",
+    };
+
+    expect(canModifyWithMinimumNotice(pastAppointment, referenceNow, "patient")).toBe(false);
+    expect(canModifyWithMinimumNotice(withinTwoHours, referenceNow, "patient")).toBe(false);
+
+    for (const staffRole of ["doctor", "recepcion", "reception", "admin"] as const) {
+      expect(canModifyWithMinimumNotice(pastAppointment, referenceNow, staffRole)).toBe(true);
+      expect(canModifyWithMinimumNotice(withinTwoHours, referenceNow, staffRole)).toBe(true);
+    }
+  });
+
+  test("overdue pending appointments and doctor tab sorting", () => {
+    const referenceNow = new Date("2026-11-10T12:00:00");
+    expect(
+      isAppointmentOverdue(
+        {
+          appointment_date: "2026-11-10",
+          start_time: "11:00:00",
+          end_time: "11:30:00",
+          status: "confirmed",
+        },
+        referenceNow,
+      ),
+    ).toBe(true);
+    expect(
+      isAppointmentOverdue(
+        {
+          appointment_date: "2026-11-10",
+          start_time: "12:00:00",
+          end_time: "12:30:00",
+          status: "confirmed",
+        },
+        referenceNow,
+      ),
+    ).toBe(false);
+    expect(
+      isAppointmentOverdue(
+        {
+          appointment_date: "2026-11-09",
+          start_time: "10:00:00",
+          end_time: "10:30:00",
+          status: "completed",
+        },
+        referenceNow,
+      ),
+    ).toBe(false);
+
+    const sample = [
+      { id: "nov-12", appointment_date: "2026-11-12", start_time: "09:00:00" },
+      { id: "nov-09", appointment_date: "2026-11-09", start_time: "15:00:00" },
+      { id: "nov-11", appointment_date: "2026-11-11", start_time: "10:30:00" },
+    ];
+    expect(sortDoctorAppointmentsByTab(sample, "active").map((a) => a.id)).toEqual([
+      "nov-09",
+      "nov-11",
+      "nov-12",
+    ]);
+    expect(sortDoctorAppointmentsByTab(sample, "completed").map((a) => a.id)).toEqual([
+      "nov-12",
+      "nov-11",
+      "nov-09",
+    ]);
+    expect(sortDoctorAppointmentsByTab(sample, "cancelled").map((a) => a.id)).toEqual([
+      "nov-12",
+      "nov-11",
+      "nov-09",
+    ]);
+    expect(sortDoctorAppointmentsByTab(sample, "all").map((a) => a.id)).toEqual([
+      "nov-12",
+      "nov-11",
+      "nov-09",
+    ]);
+    expect(normalizeDoctorAppointmentStatus("no_show")).toBe("no_show");
+    expect(normalizeDoctorAppointmentStatus("no_asistio")).toBe("no_show");
   });
 });

@@ -49,7 +49,7 @@ export interface ConsultationAppointmentTarget {
   start_time: string;
   end_time: string;
   modality: string;
-  status: "confirmed" | "scheduled" | "completed" | "cancelled";
+  status: "confirmed" | "scheduled" | "completed" | "cancelled" | "no_show";
   patient?: {
     full_name: string;
     rut_dni: string;

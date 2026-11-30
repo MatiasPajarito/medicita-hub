@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
@@ -18,6 +18,7 @@ import {
   Phone,
   Stethoscope,
   UserRound,
+  UserX,
   Video,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -42,7 +43,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUserRole } from "@/hooks/useUserRole";
-import { normalizeAppointmentStatus } from "@/lib/appointments";
+import {
+  isAppointmentOverdue,
+  normalizeDoctorAppointmentStatus,
+  sortDoctorAppointmentsByTab,
+} from "@/lib/appointments";
+import { clinicNow } from "@/lib/booking";
 import { requireRole } from "@/lib/route-guards";
 import { supabase } from "@/lib/supabase";
 
@@ -54,7 +60,7 @@ export interface DoctorAppointmentView {
   start_time: string;
   end_time: string;
   modality: string;
-  status: "confirmed" | "scheduled" | "completed" | "cancelled";
+  status: "confirmed" | "scheduled" | "completed" | "cancelled" | "no_show";
   patient?: {
     full_name: string;
     rut_dni: string;
@@ -119,9 +125,15 @@ function DoctorAppointmentsPage() {
     readOnly: boolean;
   } | null>(null);
   const [optimisticStatusMap, setOptimisticStatusMap] = useState<
-    Record<string, "completed" | "cancelled">
+    Record<string, "completed" | "cancelled" | "no_show">
   >({});
   const [localNotesMap, setLocalNotesMap] = useState<Record<string, ConsultationNoteRecord>>({});
+  const [now, setNow] = useState(clinicNow);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(clinicNow()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const queryKey = useMemo(() => ["doctor-patient-appointments", user.id] as const, [user.id]);
 
@@ -169,7 +181,7 @@ function DoctorAppointmentsPage() {
             start_time: row.start_time,
             end_time: row.end_time,
             modality: row.modality,
-            status: normalizeAppointmentStatus(row.status),
+            status: normalizeDoctorAppointmentStatus(row.status),
             ...(rawPatient
               ? {
                   patient: {
@@ -203,7 +215,7 @@ function DoctorAppointmentsPage() {
         start_time: row.start_time,
         end_time: row.end_time,
         modality: row.modality,
-        status: normalizeAppointmentStatus(row.status),
+        status: normalizeDoctorAppointmentStatus(row.status),
       }));
 
       return { doctor, appointments: mappedBasic, notesByAppointmentId };
@@ -216,7 +228,7 @@ function DoctorAppointmentsPage() {
       nextStatus,
     }: {
       appointment: DoctorAppointmentView;
-      nextStatus: "completed" | "cancelled";
+      nextStatus: "completed" | "cancelled" | "no_show";
     }) => {
       const { data, error } = await supabase
         .from("appointments")
@@ -262,11 +274,14 @@ function DoctorAppointmentsPage() {
       });
       if (result.status === "completed") {
         toast.success("Cita marcada como atendida");
+      } else if (result.status === "no_show") {
+        toast.success("Inasistencia (No-show) registrada correctamente");
       } else {
         toast.success("Cita cancelada por fuerza mayor");
       }
       void queryClient.invalidateQueries({ queryKey: ["doctor-patient-appointments"] });
       void queryClient.invalidateQueries({ queryKey: ["doctor-dashboard-metrics"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-appointment-metrics"] });
       void queryClient.invalidateQueries({ queryKey: ["appointments"] });
       void queryClient.invalidateQueries({ queryKey: ["booking-availability"] });
     },
@@ -302,12 +317,20 @@ function DoctorAppointmentsPage() {
   }, [doctorScheduleQuery.data?.appointments, optimisticStatusMap]);
 
   const grouped = useMemo(() => {
-    const active = appointments.filter(
-      (a) => a.status === "confirmed" || a.status === "scheduled",
+    const active = sortDoctorAppointmentsByTab(
+      appointments.filter((a) => a.status === "confirmed" || a.status === "scheduled"),
+      "active",
     );
-    const completed = appointments.filter((a) => a.status === "completed");
-    const cancelled = appointments.filter((a) => a.status === "cancelled");
-    return { active, completed, cancelled, all: appointments };
+    const completed = sortDoctorAppointmentsByTab(
+      appointments.filter((a) => a.status === "completed"),
+      "completed",
+    );
+    const cancelled = sortDoctorAppointmentsByTab(
+      appointments.filter((a) => a.status === "cancelled" || a.status === "no_show"),
+      "cancelled",
+    );
+    const all = sortDoctorAppointmentsByTab(appointments, "all");
+    return { active, completed, cancelled, all };
   }, [appointments]);
 
   const doctorInfo = doctorScheduleQuery.data?.doctor;
@@ -475,6 +498,7 @@ function DoctorAppointmentsPage() {
                               key={appt.id}
                               appointment={appt}
                               existingNote={existingNote}
+                              now={now}
                               index={index}
                               isUpdating={
                                 updateStatusMutation.isPending &&
@@ -490,6 +514,12 @@ function DoctorAppointmentsPage() {
                                 setNoteModalState({
                                   appointment: appt,
                                   readOnly: true,
+                                })
+                              }
+                              onMarkNoShow={() =>
+                                updateStatusMutation.mutate({
+                                  appointment: appt,
+                                  nextStatus: "no_show",
                                 })
                               }
                               onRequestCancel={() => setCancelTarget(appt)}
@@ -568,18 +598,22 @@ function DoctorAppointmentsPage() {
 function DoctorAppointmentCard({
   appointment,
   existingNote,
+  now,
   index = 0,
   isUpdating,
   onAttendOrRegisterNote,
   onViewNote,
+  onMarkNoShow,
   onRequestCancel,
 }: {
   appointment: DoctorAppointmentView;
   existingNote: ConsultationNoteRecord | null;
+  now: Date;
   index?: number;
   isUpdating: boolean;
   onAttendOrRegisterNote: () => void;
   onViewNote: () => void;
+  onMarkNoShow: () => void;
   onRequestCancel: () => void;
 }) {
   const patient = appointment.patient;
@@ -587,6 +621,7 @@ function DoctorAppointmentCard({
   const telemedicine = appointment.modality === "telemedicina";
   const isActive = appointment.status === "confirmed" || appointment.status === "scheduled";
   const isCompleted = appointment.status === "completed";
+  const isOverdue = isActive && isAppointmentOverdue(appointment, now);
 
   const statusBadge =
     appointment.status === "completed"
@@ -594,15 +629,20 @@ function DoctorAppointmentCard({
           label: "Atendida",
           className: "border-success/30 bg-success-soft text-success",
         }
-      : appointment.status === "cancelled"
+      : appointment.status === "no_show"
         ? {
-            label: "Cancelada",
-            className: "border-destructive/30 bg-destructive/10 text-destructive",
+            label: "Inasistencia (No-show)",
+            className: "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300",
           }
-        : {
-            label: "Confirmada",
-            className: "border-primary/30 bg-clinical-soft text-primary",
-          };
+        : appointment.status === "cancelled"
+          ? {
+              label: "Cancelada",
+              className: "border-destructive/30 bg-destructive/10 text-destructive",
+            }
+          : {
+              label: "Confirmada",
+              className: "border-primary/30 bg-clinical-soft text-primary",
+            };
 
   return (
     <article
@@ -642,6 +682,16 @@ function DoctorAppointmentCard({
             )}
             {telemedicine ? "Telemedicina" : "Presencial"}
           </Badge>
+
+          {isOverdue && (
+            <Badge
+              variant="outline"
+              className="gap-1.5 border-amber-500/40 bg-amber-500/15 py-1 font-semibold text-amber-700 dark:text-amber-300"
+            >
+              <AlertTriangle className="size-3.5" />
+              Plazo vencido — pendiente de cierre
+            </Badge>
+          )}
 
           {existingNote && (
             <Badge
@@ -695,7 +745,7 @@ function DoctorAppointmentCard({
 
       {isActive && (
         <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-border pt-4">
-          {telemedicine && (
+          {telemedicine && !isOverdue && (
             <Button
               asChild
               size="sm"
@@ -731,6 +781,19 @@ function DoctorAppointmentCard({
             >
               <ClipboardList className="size-4" />
               Atender / Registrar Ficha
+            </Button>
+          )}
+          {isOverdue && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="flex-1 gap-1.5 border-amber-500/40 text-amber-700 hover:bg-amber-500/10 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-200"
+              disabled={isUpdating}
+              onClick={onMarkNoShow}
+            >
+              <UserX className="size-4" />
+              Marcar Inasistencia (No-show)
             </Button>
           )}
           <Button

@@ -23,6 +23,14 @@ export type AppointmentLike = {
 
 export const activeStatuses = ["confirmed", "pending", "scheduled", "confirmada"];
 export const cancelledStatuses = ["cancelled", "cancelada"];
+export const noShowStatuses = ["no_show", "no_asistio"];
+
+export type AppointmentActorRole =
+  | "patient"
+  | "doctor"
+  | "recepcion"
+  | "reception"
+  | "admin";
 
 export const MIN_NOTICE_HOURS = 2;
 export const MIN_NOTICE_MS = MIN_NOTICE_HOURS * 60 * 60 * 1000;
@@ -39,15 +47,44 @@ export function getAppointmentStartDate(appointment: {
   return new Date(`${appointment.appointment_date}T${timePart}`);
 }
 
+export function getAppointmentEndDate(appointment: {
+  appointment_date: string;
+  start_time: string;
+  end_time?: string | undefined;
+}): Date {
+  const rawTime = (appointment.end_time || appointment.start_time).trim();
+  const timePart = rawTime.length === 5 ? `${rawTime}:00` : rawTime.slice(0, 8);
+  return new Date(`${appointment.appointment_date}T${timePart}`);
+}
+
+export function isAppointmentOverdue(
+  appointment: AppointmentLike & { end_time?: string | undefined },
+  now: Date = clinicNow(),
+): boolean {
+  if (!activeStatuses.includes(appointment.status)) return false;
+  return getAppointmentEndDate(appointment).getTime() < now.getTime();
+}
+
 /**
  * Evaluates the 2-hour minimum notice policy:
- * (appointment_date + ' ' + start_time) - now >= 2 hours.
+ * - Exclusively enforced for patients (`role === 'patient'`):
+ *   (appointment_date + ' ' + start_time) - now >= 2 hours.
+ * - Bypassed for `doctor`, `recepcion`/`reception`, and `admin` (including past appointments).
  */
 export function canModifyWithMinimumNotice(
   appointment: AppointmentLike,
   now: Date = new Date(),
+  role: AppointmentActorRole = "patient",
 ): boolean {
   if (!activeStatuses.includes(appointment.status)) return false;
+  if (
+    role === "doctor" ||
+    role === "recepcion" ||
+    role === "reception" ||
+    role === "admin"
+  ) {
+    return true;
+  }
   const startDate = getAppointmentStartDate(appointment);
   const diffMs = startDate.getTime() - now.getTime();
   return diffMs >= MIN_NOTICE_MS;
@@ -60,6 +97,26 @@ export function normalizeAppointmentStatus(
   if (status === "completed" || status === "completada") return "completed";
   if (status === "scheduled") return "scheduled";
   return "confirmed";
+}
+
+export function normalizeDoctorAppointmentStatus(
+  status: string,
+): "confirmed" | "scheduled" | "completed" | "cancelled" | "no_show" {
+  if (noShowStatuses.includes(status)) return "no_show";
+  return normalizeAppointmentStatus(status);
+}
+
+export function sortDoctorAppointmentsByTab<
+  T extends { appointment_date: string; start_time: string },
+>(
+  appointments: readonly T[],
+  tab: "active" | "completed" | "cancelled" | "all",
+): T[] {
+  return [...appointments].sort((a, b) => {
+    const keyA = `${a.appointment_date}T${a.start_time}`;
+    const keyB = `${b.appointment_date}T${b.start_time}`;
+    return tab === "active" ? keyA.localeCompare(keyB) : keyB.localeCompare(keyA);
+  });
 }
 
 export function isUpcoming(appointment: AppointmentLike, now = clinicNow()) {
